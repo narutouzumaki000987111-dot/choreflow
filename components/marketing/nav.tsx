@@ -5,12 +5,7 @@ import { useState } from "react";
 import { Menu, X, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-const links = [
-  { href: "#features", label: "Features" },
-  { href: "#how-it-works", label: "How it works" },
-  { href: "#pricing", label: "Pricing" },
-  { href: "#faq", label: "FAQ" },
-];
+const links = [{ href: "#features", label: "Features" }];
 
 export function MarketingNav() {
   const [open, setOpen] = useState(false);
