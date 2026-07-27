@@ -1,0 +1,186 @@
+// Prisma schema for ChoreFlow — production data model.
+//
+// This sandbox environment cannot reach Prisma's binary-download host or
+// compile native SQLite bindings, so the running demo in this project uses
+// a JSON-file store (see lib/store.ts) that mirrors these exact shapes.
+//
+// To go to production:
+//   1. Create a free Postgres database in Supabase (https://supabase.com)
+//   2. Copy its connection string into DATABASE_URL in .env
+//   3. npm install prisma @prisma/client
+//   4. npx prisma migrate dev --name init
+//   5. Replace the functions in lib/store.ts with real `prisma.*` calls —
+//      every page and server action only ever imports from lib/store.ts,
+//      so that's the only file that needs to change.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum Repeat {
+  ONCE
+  DAILY
+  WEEKLY
+  BIWEEKLY
+  MONTHLY
+  CUSTOM
+}
+
+enum ChoreStatus {
+  PENDING
+  COMPLETED
+  OVERDUE
+  ARCHIVED
+}
+
+enum RotationMode {
+  FAIR
+  RANDOM
+}
+
+enum SplitType {
+  EQUAL
+  CUSTOM
+}
+
+enum NotificationType {
+  ASSIGNED
+  REMINDER
+  OVERDUE
+  COMPLETED
+  SWAP
+}
+
+model User {
+  id            String         @id @default(uuid())
+  name          String
+  email         String         @unique
+  passwordHash  String?
+  avatarColor   String         @default("#2563EB")
+  image         String?
+  createdAt     DateTime       @default(now())
+
+  memberships   Membership[]
+  assignedChores Chore[]       @relation("ChoreAssignee")
+  shoppingItems ShoppingItem[]
+  notifications Notification[]
+  ownedHouses   House[]        @relation("HouseOwner")
+}
+
+model House {
+  id           String       @id @default(uuid())
+  name         String
+  code         String       @unique
+  rotationMode RotationMode @default(FAIR)
+  createdAt    DateTime     @default(now())
+
+  owner        User         @relation("HouseOwner", fields: [ownerId], references: [id])
+  ownerId      String
+
+  memberships  Membership[]
+  chores       Chore[]
+  shoppingItems ShoppingItem[]
+  bills        Bill[]
+  notifications Notification[]
+}
+
+model Membership {
+  id        String   @id @default(uuid())
+  role      Role     @default(MEMBER)
+  points    Int      @default(0)
+  streak    Int      @default(0)
+  available Boolean  @default(true)
+  joinedAt  DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id])
+  userId    String
+  house     House    @relation(fields: [houseId], references: [id])
+  houseId   String
+
+  @@unique([userId, houseId])
+}
+
+model Chore {
+  id               String      @id @default(uuid())
+  title            String
+  description      String?
+  category         String
+  priority         Priority    @default(MEDIUM)
+  repeat           Repeat      @default(ONCE)
+  room             String?
+  colorLabel       String      @default("#2563EB")
+  estimatedMinutes Int?
+  notes            String?
+  dueDate          DateTime
+  status           ChoreStatus @default(PENDING)
+  completedAt      DateTime?
+  createdAt        DateTime    @default(now())
+  lastAssignees    String[]    @default([])
+
+  house            House       @relation(fields: [houseId], references: [id])
+  houseId          String
+  assignee         User?       @relation("ChoreAssignee", fields: [assigneeId], references: [id])
+  assigneeId       String?
+
+  @@index([houseId, dueDate])
+}
+
+model ShoppingItem {
+  id             String   @id @default(uuid())
+  name           String
+  category       String
+  quantity       String   @default("1")
+  purchased      Boolean  @default(false)
+  priority       Priority @default(MEDIUM)
+  createdAt      DateTime @default(now())
+
+  house          House    @relation(fields: [houseId], references: [id])
+  houseId        String
+  assignedBuyer  User?    @relation(fields: [assignedBuyerId], references: [id])
+  assignedBuyerId String?
+}
+
+model Bill {
+  id        String    @id @default(uuid())
+  name      String
+  amount    Decimal   @db.Decimal(10, 2)
+  category  String
+  dueDate   DateTime
+  splitType SplitType @default(EQUAL)
+  paidBy    String[]  @default([])
+  createdAt DateTime  @default(now())
+
+  house     House     @relation(fields: [houseId], references: [id])
+  houseId   String
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  message   String
+  type      NotificationType
+  read      Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  house     House            @relation(fields: [houseId], references: [id])
+  houseId   String
+  user      User             @relation(fields: [userId], references: [id])
+  userId    String
+}
